@@ -33,6 +33,7 @@ class PublicWebScanner(Scanner):
     """
 
     name = "public_web"
+    enabled_by_default = False
     supported_types = frozenset({TargetType.PHONE})
 
     def __init__(self, max_results: int = 8, request_timeout: float = 10.0) -> None:

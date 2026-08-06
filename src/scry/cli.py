@@ -10,20 +10,30 @@ from . import __version__
 from .banner import print_banner
 from .engine import ScanEngine
 from .phone import InvalidPhoneNumber, parse_phone
+from .plugins import load_scanners
 from .reporting import print_terminal, write_json
-from .scanners.metadata import PhoneMetadataScanner
-from .scanners.search_queries import PublicSearchQueryScanner
-from .scanners.public_web import PublicWebScanner
 
 app = typer.Typer(help="Scry: passive, plugin-based public OSINT.", no_args_is_help=True)
 console = Console(stderr=True)
 
 
 def _engine(search: bool = False, max_results: int = 8) -> ScanEngine:
-    scanners = [PhoneMetadataScanner(), PublicSearchQueryScanner()]
-    if search:
-        scanners.append(PublicWebScanner(max_results=max_results))
-    return ScanEngine(scanners, timeout=45.0 if search else 15.0)
+    include_optional = {"public_web"} if search else set()
+    scanner_kwargs = {
+        "public_web": {
+            "max_results": max_results,
+        }
+    }
+
+    scanners = load_scanners(
+        include_optional=include_optional,
+        scanner_kwargs=scanner_kwargs,
+    )
+
+    return ScanEngine(
+        scanners,
+        timeout=45.0 if search else 15.0,
+    )
 
 
 @app.command()
