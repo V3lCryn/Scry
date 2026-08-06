@@ -9,6 +9,7 @@ from rich.table import Table
 from .confidence import summarize_report
 from .graph import IntelligenceGraph
 from .models import ScanReport
+from .timeline import build_timeline
 
 
 def print_terminal(report: ScanReport) -> None:
@@ -136,6 +137,31 @@ def print_terminal(report: ScanReport) -> None:
         for reason in confidence.reasons:
             console.print(f"  • {reason}")
 
+    timeline = build_timeline(report)
+
+    console.print("\n[bold]Evidence timeline[/bold]")
+
+    timeline_table = Table(
+        show_header=True,
+        header_style="bold",
+    )
+    timeline_table.add_column("#", justify="right")
+    timeline_table.add_column("Stage")
+    timeline_table.add_column("Status")
+    timeline_table.add_column("Event")
+    timeline_table.add_column("Detail")
+
+    for event in timeline:
+        timeline_table.add_row(
+            str(event.step),
+            event.stage,
+            event.status,
+            event.title,
+            event.detail,
+        )
+
+    console.print(timeline_table)
+
 
 def write_json(
     report: ScanReport,
@@ -144,6 +170,10 @@ def write_json(
     output = report.to_dict()
     output["graph"] = IntelligenceGraph.from_report(report).to_dict()
     output["confidence"] = summarize_report(report).to_dict()
+    output["timeline"] = [
+        event.to_dict()
+        for event in build_timeline(report)
+    ]
 
     path.write_text(
         json.dumps(
