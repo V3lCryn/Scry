@@ -33,7 +33,16 @@ class PhoneMetadataScanner(Scanner):
         number_type = _TYPE_NAMES.get(phonenumbers.number_type(parsed), "unknown")
         description = geocoder.description_for_number(parsed, "en") or None
         carrier_name = carrier.name_for_number(parsed, "en") or None
-        timezones = list(timezone.time_zones_for_number(parsed))
+        raw_timezones = list(timezone.time_zones_for_number(parsed))
+
+        if number_type in {"mobile", "fixed_line_or_mobile"}:
+            timezones = []
+            timezone_note = (
+                "No precise timezone can be inferred from an Australian mobile number."
+            )
+        else:
+            timezones = raw_timezones
+            timezone_note = None
 
         is_mobile = number_type in {"mobile", "fixed_line_or_mobile"}
         location_scope = "country_or_numbering_region" if is_mobile else "numbering_region"
@@ -63,6 +72,7 @@ class PhoneMetadataScanner(Scanner):
             "location": description,
             "location_scope": location_scope,
             "timezones": timezones,
+            "timezone_note": timezone_note,
             "carrier_allocation": carrier_name,
             "current_carrier_verified": False,
             "formats": {

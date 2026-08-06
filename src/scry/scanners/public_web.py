@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -57,6 +58,104 @@ class PublicWebScanner(Scanner):
     def _digits(value: str) -> str:
         return re.sub(r"\D", "", value)
 
+    @staticmethod
+    def _extract_emails(
+        soup: BeautifulSoup,
+        visible_text: str,
+    ) -> list[str]:
+        found: set[str] = set()
+
+        for anchor in soup.select('a[href^="mailto:"]'):
+            href = str(anchor.get("href", ""))
+            address = href.removeprefix("mailto:").split("?", 1)[0].strip()
+            if address:
+                found.add(address.lower())
+
+        email_pattern = re.compile(
+            r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+            re.IGNORECASE,
+        )
+        found.update(
+            match.lower()
+            for match in email_pattern.findall(visible_text)
+        )
+
+        return sorted(found)
+
+    @staticmethod
+    def _extract_organisations(soup: BeautifulSoup) -> list[str]:
+        organisations: set[str] = set()
+
+        for script in soup.find_all("script", type="application/ld+json"):
+            raw = script.string or script.get_text(strip=True)
+            if not raw:
+                continue
+
+            try:
+                payload = json.loads(raw)
+            except (json.JSONDecodeError, TypeError):
+                continue
+
+            queue = payload if isinstance(payload, list) else [payload]
+
+            while queue:
+                item = queue.pop()
+
+                if isinstance(item, list):
+                    queue.extend(item)
+                    continue
+
+                if not isinstance(item, dict):
+                    continue
+
+                item_type = item.get("@type")
+                types = item_type if isinstance(item_type, list) else [item_type]
+
+                if any(
+                    value in {
+                        "Organization",
+                        "LocalBusiness",
+                        "Corporation",
+                    }
+                    for value in types
+                ):
+                    name = item.get("name")
+                    if isinstance(name, str) and name.strip():
+                        organisations.add(name.strip())
+
+                graph = item.get("@graph")
+                if isinstance(graph, list):
+                    queue.extend(graph)
+
+        return sorted(organisations)
+
+    @staticmethod
+    def _classify_source(hostname: str, url: str) -> str:
+        host = hostname.lower()
+        path = urlparse(url).path.lower()
+
+        if host.endswith(".gov.au") or ".gov." in host:
+            return "government"
+
+        if host in {"github.com", "gitlab.com", "bitbucket.org"}:
+            return "source_code"
+
+        if path.endswith(".pdf"):
+            return "document"
+
+        if any(
+            token in host
+            for token in (
+                "facebook.",
+                "instagram.",
+                "linkedin.",
+                "x.com",
+            )
+        ):
+            return "social"
+
+        return "public_web"
+
     async def _search(self, client: httpx.AsyncClient, query: str) -> list[SearchHit]:
         url = "https://www.bing.com/search?" + urlencode({"q": query, "format": "rss", "count": self.max_results})
         response = await client.get(url)
@@ -91,28 +190,73 @@ class PublicWebScanner(Scanner):
 
             if "text/html" in content_type:
                 soup = BeautifulSoup(response.text, "html.parser")
+
+                page_title = (
+                    soup.title.get_text(" ", strip=True)
+                    if soup.title
+                    else hit.title
+                )
+
+                description_tag = soup.find(
+                    "meta",
+                    attrs={"name": "description"},
+                )
+                page_description = (
+                    str(description_tag.get("content", "")).strip()
+                    if description_tag
+                    else None
+                )
+
+                # Extract structured context before removing scripts.
+                organisations = self._extract_organisations(soup)
+
                 for element in soup(["script", "style", "noscript"]):
                     element.decompose()
+
                 visible_text = soup.get_text(" ", strip=True)
+                public_emails = self._extract_emails(
+                    soup,
+                    visible_text,
+                )
             else:
+                page_title = hit.title
+                page_description = None
                 visible_text = response.text
+                public_emails = []
+                organisations = []
 
             visible_digits = self._digits(visible_text)
             matched = [variant for variant, digits in variant_digits.items() if digits and digits in visible_digits]
             if matched:
+                final_url = str(response.url)
+
                 return Evidence(
                     scanner=self.name,
-                    title=hit.title,
+                    title=page_title,
                     status=EvidenceStatus.FOUND,
                     confidence=0.95,
-                    summary=f"Verified an exact phone-number reference on {hostname}.",
+                    summary=(
+                        "Verified an exact phone-number reference "
+                        f"on {hostname}."
+                    ),
                     source=hostname,
-                    url=str(response.url),
+                    url=final_url,
                     data={
                         "verification": "page_content",
                         "matched_variants": matched,
                         "search_query": hit.query,
-                        "snippet": BeautifulSoup(hit.snippet, "html.parser").get_text(" ", strip=True),
+                        "source_type": self._classify_source(
+                            hostname,
+                            final_url,
+                        ),
+                        "page_title": page_title,
+                        "page_description": page_description,
+                        "public_emails": public_emails,
+                        "organisations": organisations,
+                        "snippet": BeautifulSoup(
+                            hit.snippet,
+                            "html.parser",
+                        ).get_text(" ", strip=True),
                         "checked_at": datetime.now(UTC).isoformat(),
                     },
                 )

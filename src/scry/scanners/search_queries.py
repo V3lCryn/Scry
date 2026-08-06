@@ -34,7 +34,10 @@ class PublicSearchQueryScanner(Scanner):
             title="Public exact-match search links",
             status=EvidenceStatus.INFO,
             confidence=0.0,
-            summary="Prepared links for manually reviewing publicly indexed references. No search was executed by Scry.",
+            summary=(
+                "Prepared manual exact-match search links. "
+                "Automated public-web verification is reported separately when enabled."
+            ),
             source="generated locally",
             data={"variants": sorted(variants), "queries": queries},
         )]
