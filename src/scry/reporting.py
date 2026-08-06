@@ -25,6 +25,53 @@ def print_terminal(report: ScanReport) -> None:
             console.print(f"\n[bold]{evidence.title}[/bold]")
             console.print_json(json.dumps(evidence.data, default=str))
 
+    relationships = report.relationships()
+
+    console.print("\n[bold]Relationships[/bold]")
+
+    if not relationships:
+        console.print(
+            "[dim]No verified public relationships were derived.[/dim]"
+        )
+    else:
+        relationship_table = Table(
+            show_header=True,
+            header_style="bold",
+        )
+        relationship_table.add_column("Source")
+        relationship_table.add_column("Relationship")
+        relationship_table.add_column("Target")
+        relationship_table.add_column("Confidence", justify="right")
+        relationship_table.add_column("Evidence")
+
+        for relationship in relationships:
+            source = (
+                f"{relationship.source_type.value}: "
+                f"{relationship.source_value}"
+            )
+            target = (
+                f"{relationship.target_type.value}: "
+                f"{relationship.target_value}"
+            )
+            confidence = f"{relationship.confidence:.0%}"
+            evidence_source = relationship.evidence_source
+
+            if relationship.evidence_url:
+                evidence_source = (
+                    f"{evidence_source}\n"
+                    f"{relationship.evidence_url}"
+                )
+
+            relationship_table.add_row(
+                source,
+                relationship.relationship.value,
+                target,
+                confidence,
+                evidence_source,
+            )
+
+        console.print(relationship_table)
+
 
 def write_json(report: ScanReport, path: Path) -> None:
     path.write_text(json.dumps(report.to_dict(), indent=2, default=str), encoding="utf-8")
