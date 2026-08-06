@@ -4,16 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scry-osint"
-version = "0.2.0"
+version = "0.3.0"
 description = "Passive, plugin-based OSINT framework starting with public phone-number metadata and search discovery."
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{name = "Scry Project"}]
-dependencies = ["typer>=0.12", "rich>=13.7", "httpx>=0.27", "beautifulsoup4>=4.12"]
+dependencies = ["typer>=0.12", "rich>=13.7", "httpx>=0.27", "beautifulsoup4>=4.12", "phonenumbers>=8.13"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
-phone = ["phonenumbers>=8.13"]
 
 [project.scripts]
 scry = "scry.cli:app"

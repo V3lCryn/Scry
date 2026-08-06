@@ -7,6 +7,7 @@ import typer
 from rich.console import Console
 
 from . import __version__
+from .banner import print_banner
 from .engine import ScanEngine
 from .phone import InvalidPhoneNumber, parse_phone
 from .reporting import print_terminal, write_json
@@ -40,7 +41,9 @@ def scan(
         console.print(f"[red]Invalid phone number:[/red] {exc}")
         raise typer.Exit(code=2) from exc
 
-    report = asyncio.run(_engine(search=search, max_results=max_results).scan(parsed))
+    engine = _engine(search=search, max_results=max_results)
+    print_banner(Console(), plugin_count=len(engine.scanners))
+    report = asyncio.run(engine.scan(parsed))
     print_terminal(report)
     if json_out:
         write_json(report, json_out)
