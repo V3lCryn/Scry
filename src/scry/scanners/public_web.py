@@ -131,6 +131,175 @@ class PublicWebScanner(Scanner):
         return sorted(organisations)
 
     @staticmethod
+    def _json_ld_items(soup: BeautifulSoup) -> list[dict]:
+        items: list[dict] = []
+
+        for script in soup.find_all("script", type="application/ld+json"):
+            raw = script.string or script.get_text(strip=True)
+            if not raw:
+                continue
+
+            try:
+                payload = json.loads(raw)
+            except (json.JSONDecodeError, TypeError):
+                continue
+
+            queue = payload if isinstance(payload, list) else [payload]
+
+            while queue:
+                item = queue.pop()
+
+                if isinstance(item, list):
+                    queue.extend(item)
+                    continue
+
+                if not isinstance(item, dict):
+                    continue
+
+                items.append(item)
+
+                graph = item.get("@graph")
+                if isinstance(graph, list):
+                    queue.extend(graph)
+
+        return items
+
+    @classmethod
+    def _extract_addresses(
+        cls,
+        soup: BeautifulSoup,
+    ) -> list[str]:
+        addresses: set[str] = set()
+
+        for item in cls._json_ld_items(soup):
+            address = item.get("address")
+
+            if isinstance(address, str) and address.strip():
+                addresses.add(address.strip())
+                continue
+
+            if not isinstance(address, dict):
+                continue
+
+            parts = [
+                address.get("streetAddress"),
+                address.get("addressLocality"),
+                address.get("addressRegion"),
+                address.get("postalCode"),
+                address.get("addressCountry"),
+            ]
+
+            formatted = ", ".join(
+                str(part).strip()
+                for part in parts
+                if part and str(part).strip()
+            )
+
+            if formatted:
+                addresses.add(formatted)
+
+        return sorted(addresses)
+
+    @staticmethod
+    def _extract_business_identifiers(
+        visible_text: str,
+    ) -> list[str]:
+        identifiers: set[str] = set()
+
+        patterns = {
+            "ABN": re.compile(
+                r"\bABN\s*[:#-]?\s*((?:\d[\s-]*){11})\b",
+                re.IGNORECASE,
+            ),
+            "ACN": re.compile(
+                r"\bACN\s*[:#-]?\s*((?:\d[\s-]*){9})\b",
+                re.IGNORECASE,
+            ),
+        }
+
+        for label, pattern in patterns.items():
+            for match in pattern.findall(visible_text):
+                digits = re.sub(r"\D", "", match)
+                identifiers.add(f"{label} {digits}")
+
+        return sorted(identifiers)
+
+    @classmethod
+    def _extract_social_links(
+        cls,
+        soup: BeautifulSoup,
+    ) -> list[str]:
+        social_hosts = (
+            "facebook.com",
+            "instagram.com",
+            "linkedin.com",
+            "youtube.com",
+            "youtu.be",
+            "x.com",
+            "twitter.com",
+            "tiktok.com",
+        )
+
+        links: set[str] = set()
+
+        for anchor in soup.find_all("a", href=True):
+            href = str(anchor.get("href", "")).strip()
+            host = (urlparse(href).hostname or "").lower()
+
+            if any(
+                host == social_host
+                or host.endswith(f".{social_host}")
+                for social_host in social_hosts
+            ):
+                links.add(href)
+
+        for item in cls._json_ld_items(soup):
+            same_as = item.get("sameAs")
+
+            if isinstance(same_as, str):
+                same_as = [same_as]
+
+            if not isinstance(same_as, list):
+                continue
+
+            for value in same_as:
+                if not isinstance(value, str):
+                    continue
+
+                host = (urlparse(value).hostname or "").lower()
+
+                if any(
+                    host == social_host
+                    or host.endswith(f".{social_host}")
+                    for social_host in social_hosts
+                ):
+                    links.add(value.strip())
+
+        return sorted(link for link in links if link)
+
+    @staticmethod
+    def _extract_open_graph(
+        soup: BeautifulSoup,
+    ) -> dict[str, str | None]:
+        def content(property_name: str) -> str | None:
+            tag = soup.find(
+                "meta",
+                attrs={"property": property_name},
+            )
+
+            if not tag:
+                return None
+
+            value = str(tag.get("content", "")).strip()
+            return value or None
+
+        return {
+            "site_name": content("og:site_name"),
+            "title": content("og:title"),
+            "image": content("og:image"),
+        }
+
+    @staticmethod
     def _classify_source(hostname: str, url: str) -> str:
         host = hostname.lower()
         path = urlparse(url).path.lower()
@@ -210,6 +379,9 @@ class PublicWebScanner(Scanner):
 
                 # Extract structured context before removing scripts.
                 organisations = self._extract_organisations(soup)
+                addresses = self._extract_addresses(soup)
+                social_links = self._extract_social_links(soup)
+                open_graph = self._extract_open_graph(soup)
 
                 for element in soup(["script", "style", "noscript"]):
                     element.decompose()
@@ -219,12 +391,23 @@ class PublicWebScanner(Scanner):
                     soup,
                     visible_text,
                 )
+                business_identifiers = (
+                    self._extract_business_identifiers(visible_text)
+                )
             else:
                 page_title = hit.title
                 page_description = None
                 visible_text = response.text
                 public_emails = []
                 organisations = []
+                addresses = []
+                business_identifiers = []
+                social_links = []
+                open_graph = {
+                    "site_name": None,
+                    "title": None,
+                    "image": None,
+                }
 
             visible_digits = self._digits(visible_text)
             matched = [variant for variant, digits in variant_digits.items() if digits and digits in visible_digits]
@@ -254,6 +437,10 @@ class PublicWebScanner(Scanner):
                         "page_description": page_description,
                         "public_emails": public_emails,
                         "organisations": organisations,
+                        "addresses": addresses,
+                        "business_identifiers": business_identifiers,
+                        "social_links": social_links,
+                        "open_graph": open_graph,
                         "snippet": BeautifulSoup(
                             hit.snippet,
                             "html.parser",

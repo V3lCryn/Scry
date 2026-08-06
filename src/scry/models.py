@@ -21,12 +21,18 @@ class EntityType(StrEnum):
     EMAIL = "email"
     ORGANISATION = "organisation"
     WEBSITE = "website"
+    ADDRESS = "address"
+    BUSINESS_ID = "business_id"
+    SOCIAL_PROFILE = "social_profile"
 
 
 class RelationshipType(StrEnum):
     PUBLISHED_WITH = "published_with"
     ASSOCIATED_WITH = "associated_with"
     APPEARED_ON = "appeared_on"
+    HAS_ADDRESS = "has_address"
+    IDENTIFIED_BY = "identified_by"
+    LINKS_TO = "links_to"
 
 
 @dataclass(slots=True, frozen=True)
@@ -130,6 +136,78 @@ class ScanReport:
                             evidence_url=page_url,
                         )
                     )
+
+            if page_url:
+                addresses = evidence.data.get("addresses", [])
+
+                if isinstance(addresses, list):
+                    for address in addresses:
+                        if not isinstance(address, str) or not address.strip():
+                            continue
+
+                        add_relationship(
+                            Relationship(
+                                source_type=EntityType.WEBSITE,
+                                source_value=page_url,
+                                relationship=RelationshipType.HAS_ADDRESS,
+                                target_type=EntityType.ADDRESS,
+                                target_value=address.strip(),
+                                confidence=evidence.confidence,
+                                evidence_source=evidence.source,
+                                evidence_url=page_url,
+                            )
+                        )
+
+                identifiers = evidence.data.get(
+                    "business_identifiers",
+                    [],
+                )
+
+                if isinstance(identifiers, list):
+                    for identifier in identifiers:
+                        if (
+                            not isinstance(identifier, str)
+                            or not identifier.strip()
+                        ):
+                            continue
+
+                        add_relationship(
+                            Relationship(
+                                source_type=EntityType.WEBSITE,
+                                source_value=page_url,
+                                relationship=(
+                                    RelationshipType.IDENTIFIED_BY
+                                ),
+                                target_type=EntityType.BUSINESS_ID,
+                                target_value=identifier.strip(),
+                                confidence=evidence.confidence,
+                                evidence_source=evidence.source,
+                                evidence_url=page_url,
+                            )
+                        )
+
+                social_links = evidence.data.get("social_links", [])
+
+                if isinstance(social_links, list):
+                    for social_link in social_links:
+                        if (
+                            not isinstance(social_link, str)
+                            or not social_link.strip()
+                        ):
+                            continue
+
+                        add_relationship(
+                            Relationship(
+                                source_type=EntityType.WEBSITE,
+                                source_value=page_url,
+                                relationship=RelationshipType.LINKS_TO,
+                                target_type=EntityType.SOCIAL_PROFILE,
+                                target_value=social_link.strip(),
+                                confidence=evidence.confidence,
+                                evidence_source=evidence.source,
+                                evidence_url=page_url,
+                            )
+                        )
 
             organisations = evidence.data.get("organisations", [])
 
