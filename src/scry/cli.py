@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import typer
+from rich.console import Console
+
+from . import __version__
+from .engine import ScanEngine
+from .phone import InvalidPhoneNumber, parse_phone
+from .reporting import print_terminal, write_json
+from .scanners.metadata import PhoneMetadataScanner
+from .scanners.search_queries import PublicSearchQueryScanner
+from .scanners.public_web import PublicWebScanner
+
+app = typer.Typer(help="Scry: passive, plugin-based public OSINT.", no_args_is_help=True)
+console = Console(stderr=True)
+
+
+def _engine(search: bool = False, max_results: int = 8) -> ScanEngine:
+    scanners = [PhoneMetadataScanner(), PublicSearchQueryScanner()]
+    if search:
+        scanners.append(PublicWebScanner(max_results=max_results))
+    return ScanEngine(scanners, timeout=45.0 if search else 15.0)
+
+
+@app.command()
+def scan(
+    target: str = typer.Argument(..., help="Phone number to inspect."),
+    region: str | None = typer.Option(None, "--region", "-r", help="Default ISO region, e.g. AU."),
+    json_out: Path | None = typer.Option(None, "--json", help="Write the report to JSON."),
+    search: bool = typer.Option(False, "--search", help="Search and verify publicly indexed web references."),
+    max_results: int = typer.Option(8, "--max-results", min=1, max=25, help="Maximum unique public search results to verify."),
+) -> None:
+    """Inspect phone metadata and optionally verify public web references."""
+    try:
+        parsed = parse_phone(target, region.upper() if region else None)
+    except InvalidPhoneNumber as exc:
+        console.print(f"[red]Invalid phone number:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    report = asyncio.run(_engine(search=search, max_results=max_results).scan(parsed))
+    print_terminal(report)
+    if json_out:
+        write_json(report, json_out)
+        console.print(f"[green]JSON written:[/green] {json_out}")
+
+
+@app.command()
+def version() -> None:
+    print(__version__)
+
+
+if __name__ == "__main__":
+    app()

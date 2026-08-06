@@ -1,0 +1,75 @@
+{
+  "target": {
+    "raw": "0412 345 678",
+    "type": "phone",
+    "canonical": "+61412345678",
+    "attributes": {
+      "international": "+61412345678",
+      "national": "0412345678",
+      "region_code": "AU",
+      "country_code": "61",
+      "national_number": "0412345678"
+    }
+  },
+  "evidence": [
+    {
+      "scanner": "phone_metadata",
+      "title": "Phone numbering metadata",
+      "status": "info",
+      "confidence": 0.8,
+      "summary": "Number-format metadata only; this does not identify, verify, or locate a subscriber.",
+      "source": "Scry built-in numbering rules",
+      "url": null,
+      "data": {
+        "international": "+61412345678",
+        "national": "0412345678",
+        "region_code": "AU",
+        "country_code": "61",
+        "national_number": "0412345678",
+        "number_type": "mobile",
+        "timezones": [
+          "Australia/* (cannot be inferred reliably from a mobile number)"
+        ],
+        "carrier": null,
+        "note": "Built-in metadata is deliberately conservative. Install the optional phone extra later for richer numbering-plan metadata."
+      }
+    },
+    {
+      "scanner": "public_search_queries",
+      "title": "Public exact-match search links",
+      "status": "info",
+      "confidence": 0.0,
+      "summary": "Prepared links for manually reviewing publicly indexed references. No search was executed by Scry.",
+      "source": "generated locally",
+      "url": null,
+      "data": {
+        "variants": [
+          "+61412345678",
+          "0412345678",
+          "61412345678"
+        ],
+        "queries": [
+          {
+            "query": "\"+61412345678\"",
+            "google": "https://www.google.com/search?q=%22%2B61412345678%22",
+            "bing": "https://www.bing.com/search?q=%22%2B61412345678%22",
+            "duckduckgo": "https://duckduckgo.com/?q=%22%2B61412345678%22"
+          },
+          {
+            "query": "\"0412345678\"",
+            "google": "https://www.google.com/search?q=%220412345678%22",
+            "bing": "https://www.bing.com/search?q=%220412345678%22",
+            "duckduckgo": "https://duckduckgo.com/?q=%220412345678%22"
+          },
+          {
+            "query": "\"61412345678\"",
+            "google": "https://www.google.com/search?q=%2261412345678%22",
+            "bing": "https://www.bing.com/search?q=%2261412345678%22",
+            "duckduckgo": "https://duckduckgo.com/?q=%2261412345678%22"
+          }
+        ]
+      }
+    }
+  ],
+  "errors": []
+}
